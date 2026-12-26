@@ -50,8 +50,15 @@ std::string data_name(int slot, const char *ext) {
 
 std::string save_user = "00";
 std::string save_title = "PCSA00152";
+fs::path custom_save_root;
 
 fs::path save_dir(const fs::path &vita_fs, const std::string &user_id = save_user) {
+    if (!custom_save_root.empty()) {
+        if (user_id.empty() || user_id == "00")
+            return custom_save_root;
+        const int idx = std::atoi(user_id.c_str());
+        return idx > 0 ? (custom_save_root / fmt::format("player{}", idx + 1)) : (custom_save_root / user_id);
+    }
     return vita_fs / "ux0" / "user" / user_id / "savedata" / save_title;
 }
 
@@ -181,9 +188,13 @@ void set_save_title(const std::string &title_id) {
     save_title = title_id;
 }
 
+void set_save_dir(const fs::path &dir) {
+    custom_save_root = dir;
+}
+
 bool copy_save_to_user(const fs::path &vita_fs, const std::string &from_user, const std::string &to_user, std::string &message) {
     const fs::path from = save_dir(vita_fs, from_user), to = save_dir(vita_fs, to_user);
-    if (fs::exists(to)) {
+    if (fs::exists(to) && !fs::is_empty(to)) {
         message = fmt::format("user {} has a save already", to_user);
         return true;
     }
@@ -192,8 +203,13 @@ bool copy_save_to_user(const fs::path &vita_fs, const std::string &from_user, co
         return true;
     }
     boost::system::error_code ec;
-    fs::create_directories(to.parent_path(), ec);
-    fs::copy(from, to, fs::copy_options::recursive, ec);
+    fs::create_directories(to, ec);
+    for (const auto &entry : fs::directory_iterator(from, ec)) {
+        if (fs::is_regular_file(entry.path(), ec))
+            fs::copy_file(entry.path(), to / entry.path().filename(), fs::copy_options::overwrite_existing, ec);
+        if (ec)
+            break;
+    }
     if (ec) {
         message = fmt::format("copying {} to {} failed: {}", fs_utils::path_to_utf8(from), fs_utils::path_to_utf8(to), ec.message());
         return false;

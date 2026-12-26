@@ -131,8 +131,7 @@ public class BuildActivity extends Activity {
     // --- whether the game needs setting up --------------------------------------------------------
 
     static File gameDir(Context context) {
-        File base = context.getExternalFilesDir(null);
-        return base != null ? base : context.getFilesDir();
+        return StoragePaths.gameDir(context);
     }
 
     /** The native build inputs and the runtime ABI expected by this APK. */

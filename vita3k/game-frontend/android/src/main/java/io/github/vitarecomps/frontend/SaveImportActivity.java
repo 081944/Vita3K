@@ -150,7 +150,7 @@ public class SaveImportActivity extends Activity {
 
     // the step's "Save: ..." line, the game's own message about what it imported (its log, newest first)
     private String saveMessage() {
-        File base = getExternalFilesDir(null);
+        File base = StoragePaths.gameDir(this);
         File[] dirs = base != null ? base.listFiles(File::isDirectory) : null;
         if (dirs == null)
             return null;
@@ -176,8 +176,8 @@ public class SaveImportActivity extends Activity {
 
     private void done(boolean ok, String message) {
         String text = message != null ? message : ok ? "The save is imported." : "The save could not be imported.";
-        // the game's message names its folders in full: inside the app's folder is enough
-        File base = getExternalFilesDir(null);
+        // the game's message names its folders in full: inside the game's folder is enough
+        File base = StoragePaths.gameDir(this);
         if (base != null)
             text = text.replace(base.getAbsolutePath() + "/", "");
         new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)

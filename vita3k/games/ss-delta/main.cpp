@@ -1146,6 +1146,8 @@ int main(int argc, char *argv[]) {
         ss_delta::set_save_user(ctx.user_id);
         // the frontend has picked the installed region's title ID by now
         ss_delta::set_save_title(profile.title_id);
+        const fs::path save_root = ctx.player == 1 ? ctx.settings->save_dir : ctx.settings->save_dir.parent_path();
+        ss_delta::set_save_dir(save_root);
         LOG_INFO("Region: {} ({})", region_name(profile.title_id), profile.title_id);
         if (!labels_test_in.empty())
             return button_labels_test(button_labels, *ctx.settings, fs_utils::utf8_to_path(labels_test_in), fs_utils::utf8_to_path(labels_test_out));
@@ -1193,6 +1195,10 @@ int main(int argc, char *argv[]) {
         // pack's base language when it names one, ctx.base_language)
         const auto lang_it = LANGUAGES.find(ctx.base_language.empty() ? values.get("game.language") : ctx.base_language);
         cfg.sys_lang = lang_it != LANGUAGES.end() ? lang_it->second : SCE_SYSTEM_PARAM_LANG_ENGLISH_US;
+        // Asian version (PCSD00079) uses Circle = Confirm / Cross = Cancel, matching the game's own controls
+        cfg.sys_button = (profile.title_id == "PCSD00079")
+            ? static_cast<int>(SCE_SYSTEM_PARAM_ENTER_BUTTON_CIRCLE)
+            : static_cast<int>(SCE_SYSTEM_PARAM_ENTER_BUTTON_CROSS);
         // [game] pstv_mode: the PS TV model (SceSysmem) and its pads on the external ports (SceCtrl;
         // the game reads port 0, which still takes the keyboard and the first gamepad)
         cfg.pstv_mode = values.get_bool("game.pstv_mode");

@@ -108,6 +108,7 @@ struct IOState {
     std::string addcont;
     std::string content_id;
     std::string savedata;
+    fs::path savedata_path;
     std::string title_id;
     std::string app_path;
 

@@ -46,6 +46,8 @@ android {
 		versionCode = prop('versionCode', '1').toInteger()
 		versionName = prop('versionName', '0.0.0')
 		resValue 'string', 'app_name', prop('appName', game)
+		def defaultStorageFolder = (game == 'ss-delta') ? 'SoulSacrificeDelta' : prop('appName', game).replaceAll(/[^A-Za-z0-9]/, '')
+		resValue 'string', 'game_storage_folder', prop('storageFolder', defaultStorageFolder)
 		resValue 'string', 'native_aot_abi', aotAbiVersion
 		manifestPlaceholders = [gameLibrary: game]
 		ndk {

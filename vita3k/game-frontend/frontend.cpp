@@ -97,6 +97,8 @@ namespace game_frontend {
 
 #ifdef __ANDROID__
 void android_window_created(SDL_Window *window); // android.cpp
+void android_set_game_dir(const fs::path &dir); // android.cpp
+fs::path android_default_game_dir(const std::string &game_name); // android.cpp
 std::string android_install_driver_packages(const fs::path &game_dir); // android.cpp
 std::vector<std::string> android_driver_names(); // android.cpp
 std::string android_gpu_driver(const std::string &setting); // android.cpp
@@ -698,10 +700,10 @@ int run(Profile &profile, int argc, char *argv[]) {
     else if (const char *env = std::getenv("VITA_RECOMPS_GAME_DIR"); env && *env)
         game_dir = fs_utils::utf8_to_path(env);
 #ifdef __ANDROID__
-    // Android: the app's folder on shared storage (Android/data/<package>/files), which a PC reaches
-    // over USB or adb (ss-delta 09-android)
-    else if (const char *external = SDL_GetAndroidExternalStoragePath())
-        game_dir = fs_utils::utf8_to_path(external);
+    // Android: shared storage under /storage/emulated/0/Games/<GameName> (e.g. SoulSacrificeDelta),
+    // with fallback to SDL_GetAndroidExternalStoragePath() if shared storage is unavailable.
+    else
+        game_dir = android_default_game_dir(profile.name);
 #else
     else if (const char *base = SDL_GetBasePath())
         game_dir = fs_utils::utf8_to_path(base);
@@ -721,6 +723,9 @@ int run(Profile &profile, int argc, char *argv[]) {
     root_paths.set_cache_path(game_dir / "cache" / "");
     root_paths.set_patch_path(game_dir / "patch" / "");
     ctx.exe_dir = game_dir;
+#ifdef __ANDROID__
+    android_set_game_dir(ctx.exe_dir);
+#endif
     // our own config and log, apart from a Vita3K.exe in the same folder. Players 2 and up have theirs
     // in a folder of their own.
     ctx.data_dir = ctx.player == 1 ? ctx.exe_dir / profile.id / "" : ctx.exe_dir / profile.id / fmt::format("player{}", ctx.player) / "";
@@ -1040,6 +1045,9 @@ int run(Profile &profile, int argc, char *argv[]) {
         fail(fmt::format("The emulated environment could not be initialised. See {}/vita3k.log.", profile.id));
         return 1;
     }
+    emuenv.io.savedata_path = settings.save_dir;
+    fs::create_directories(settings.save_dir);
+    LOG_INFO("Save directory: {}", fs_utils::path_to_utf8(settings.save_dir));
     if (emuenv.cfg.controller_binds.size() != 15 || emuenv.cfg.controller_axis_binds.size() != 6)
         app::reset_controller_binding(emuenv);
     constexpr auto left_stick_key = "game.left_stick_sensitivity";

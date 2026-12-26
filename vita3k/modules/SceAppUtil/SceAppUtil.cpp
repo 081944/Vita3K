@@ -355,7 +355,19 @@ EXPORT(int, sceAppUtilSaveDataGetQuota, SceSize *quotaSizeKiB, SceSize *usedSize
 
     // Used size from VFS
     if (usedSizeKiB) {
-        *usedSizeKiB = vfs::get_directory_used_size(VitaIoDevice::ux0, emuenv.io.device_paths.savedata0, emuenv.vita_fs_path) / KiB(1);
+        if (!emuenv.io.savedata_path.empty()) {
+            SceSize total_size = 0;
+            boost::system::error_code ec;
+            if (fs::exists(emuenv.io.savedata_path, ec)) {
+                for (const auto &entry : fs::recursive_directory_iterator(emuenv.io.savedata_path, ec)) {
+                    if (fs::is_regular_file(entry.path(), ec))
+                        total_size += static_cast<SceSize>(fs::file_size(entry.path(), ec));
+                }
+            }
+            *usedSizeKiB = total_size / KiB(1);
+        } else {
+            *usedSizeKiB = vfs::get_directory_used_size(VitaIoDevice::ux0, emuenv.io.device_paths.savedata0, emuenv.vita_fs_path) / KiB(1);
+        }
 
         // Clamp used size to quota
         if (quotaSizeKiB && (*quotaSizeKiB > 0) && (*usedSizeKiB > *quotaSizeKiB))

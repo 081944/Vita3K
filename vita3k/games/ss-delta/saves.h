@@ -35,6 +35,10 @@ void set_save_user(const std::string &user_id);
 // The installed game's title ID, the name of its save folder: "PCSA00152" (US) unless set.
 void set_save_title(const std::string &title_id);
 
+// Custom save directory root (e.g. <game_dir>/save); when set, saves live directly there
+// (and in playerN/ subfolders for players 2+) instead of ux0/user/<user>/savedata/<title>/.
+void set_save_dir(const fs::path &dir);
+
 // A new player's first start: copies user `from_user`'s save of the game to user `to_user`, when
 // that user has none yet. Returns false with the reason in `message` on an error.
 bool copy_save_to_user(const fs::path &vita_fs, const std::string &from_user, const std::string &to_user, std::string &message);

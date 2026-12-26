@@ -78,7 +78,7 @@ public class OnScreenControls extends View {
 
     private static native void setState(int buttons, float lx, float ly, float rx, float ry);
     private static native void swipeCamera(float dx, float dy, boolean cancel);
-    private static native void toggleMenu();
+    static native void toggleMenu();
 
     private static final int SYMBOL_TEXT = 0, SYMBOL_TRIANGLE = 1, SYMBOL_CIRCLE = 2, SYMBOL_CROSS = 3,
         SYMBOL_SQUARE = 4, SYMBOL_MENU = 5, SYMBOL_TOUCH = 10;

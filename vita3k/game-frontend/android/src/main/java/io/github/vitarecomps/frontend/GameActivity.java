@@ -182,7 +182,7 @@ public class GameActivity extends SDLActivity implements InputManager.InputDevic
         if (touchEditor != null)
             touchEditor.back();
         else
-            super.onBackPressed();
+            OnScreenControls.toggleMenu();
     }
 
     /** The frontend settings menu opened or closed. */
@@ -196,12 +196,16 @@ public class GameActivity extends SDLActivity implements InputManager.InputDevic
     // a gamepad's buttons and sticks hide the on-screen controls
     @Override
     public boolean dispatchKeyEvent(KeyEvent event) {
-        if (touchEditor != null) {
-            if (event.getKeyCode() == KeyEvent.KEYCODE_BACK) {
-                if (event.getAction() == KeyEvent.ACTION_UP && !event.isCanceled())
+        if (event.getKeyCode() == KeyEvent.KEYCODE_BACK) {
+            if (event.getAction() == KeyEvent.ACTION_UP && !event.isCanceled()) {
+                if (touchEditor != null)
                     touchEditor.back();
-                return true;
+                else
+                    OnScreenControls.toggleMenu();
             }
+            return true;
+        }
+        if (touchEditor != null) {
             if (fromGamepad(event.getDevice(), event.getSource()))
                 return true;
         }

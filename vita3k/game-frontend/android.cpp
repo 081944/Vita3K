@@ -60,6 +60,7 @@
 
 namespace {
 SDL_Window *s_window = nullptr;
+fs::path s_android_game_dir;
 
 // the running game's state, for the on-screen controls' calls from Java's UI thread (null before the
 // game's window exists and once the frontend leaves)
@@ -106,6 +107,36 @@ bool SDLCALL flush_logs_on_pause(void *, SDL_Event *event) {
 } // namespace
 
 namespace game_frontend {
+
+void android_set_game_dir(const fs::path &dir) {
+    s_android_game_dir = dir;
+}
+
+// Default game folder on shared storage: /storage/emulated/0/Games/<PascalCaseGameName>
+// (e.g. /storage/emulated/0/Games/SoulSacrificeDelta), matching the handheld's /sdcard/Games layout.
+// Falls back to SDL_GetAndroidExternalStoragePath() only if shared storage is not reachable.
+fs::path android_default_game_dir(const std::string &game_name) {
+    std::string folder;
+    for (unsigned char ch : game_name) {
+        if ((ch >= 'A' && ch <= 'Z') || (ch >= 'a' && ch <= 'z') || (ch >= '0' && ch <= '9'))
+            folder.push_back(static_cast<char>(ch));
+    }
+    if (folder.empty())
+        folder = "SoulSacrificeDelta";
+    const fs::path shared_dir = fs::path("/storage/emulated/0/Games") / folder;
+    boost::system::error_code ec;
+    fs::create_directories(shared_dir, ec);
+    if (!ec && fs::is_directory(shared_dir, ec)) {
+        s_android_game_dir = shared_dir;
+        return shared_dir;
+    }
+    if (const char *external = SDL_GetAndroidExternalStoragePath()) {
+        s_android_game_dir = fs_utils::utf8_to_path(external);
+        return s_android_game_dir;
+    }
+    s_android_game_dir = shared_dir;
+    return shared_dir;
+}
 
 // Vulkan driver packages (libadrenotools zips, such as Turnip's <name>.adpkg.zip) that a PC put in
 // <game_dir>/drivers/: unpacked into the app's internal files/driver/<name>/, where the driver loader
@@ -180,8 +211,13 @@ std::vector<std::string> android_driver_names() {
         for (const auto &entry : fs::directory_iterator(driver_root, ec))
             if (fs::exists(entry.path() / ".package", ec))
                 names.insert(entry.path().filename().string());
-    if (const char *external = SDL_GetAndroidExternalStoragePath()) {
-        const fs::path drivers = fs::path(external) / "drivers";
+    fs::path drivers_base = s_android_game_dir;
+    if (drivers_base.empty()) {
+        if (const char *external = SDL_GetAndroidExternalStoragePath())
+            drivers_base = fs_utils::utf8_to_path(external);
+    }
+    if (!drivers_base.empty()) {
+        const fs::path drivers = drivers_base / "drivers";
         if (fs::is_directory(drivers, ec))
             for (const auto &entry : fs::directory_iterator(drivers, ec)) {
                 if (entry.path().extension() != ".zip")

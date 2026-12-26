@@ -169,6 +169,10 @@ void init_device_paths(IOState &io) {
 }
 
 bool init_savedata_app_path(IOState &io, const fs::path &vita_fs_path) {
+    if (!io.savedata_path.empty()) {
+        fs::create_directories(io.savedata_path);
+        return true;
+    }
     const fs::path user_id_path{ vita_fs_path / "ux0" / "user" / io.user_id };
     const fs::path savedata_path{ user_id_path / "savedata" };
     const fs::path savedata_game_path{ savedata_path / io.savedata };
@@ -308,11 +312,32 @@ std::string translate_path(const char *path, VitaIoDevice &device, const IOState
     return relative_path;
 }
 
+static fs::path resolve_emulated_path(const IOState &io, const VitaIoDevice orig_device, const VitaIoDevice device,
+    const std::string &translated_path, const fs::path &vita_fs_path) {
+    if (!io.savedata_path.empty()) {
+        const std::string &prefix = io.device_paths.savedata0;
+        const bool is_savedata_dev = (orig_device == VitaIoDevice::savedata0 || orig_device == VitaIoDevice::savedata1);
+        const bool is_ux0_savedata = (device == VitaIoDevice::ux0 && !prefix.empty()
+            && (translated_path == prefix || translated_path.starts_with(prefix + "/")));
+        if (is_savedata_dev || is_ux0_savedata) {
+            std::string rel = translated_path;
+            if (!prefix.empty() && rel.starts_with(prefix)) {
+                rel.erase(0, prefix.size());
+                while (!rel.empty() && (rel.front() == '/' || rel.front() == '\\'))
+                    rel.erase(0, 1);
+            }
+            return rel.empty() ? io.savedata_path : (io.savedata_path / fs_utils::utf8_to_path(rel));
+        }
+    }
+    return device::construct_emulated_path(device, translated_path, vita_fs_path, io.redirect_stdio);
+}
+
 fs::path expand_path(IOState &io, const char *path, const fs::path &vita_fs_path) {
     auto device = device::get_device(path);
+    const auto orig_device = device;
 
     const auto translated_path = translate_path(path, device, io.device_paths);
-    return device::construct_emulated_path(device, translated_path, vita_fs_path, io.redirect_stdio).string();
+    return resolve_emulated_path(io, orig_device, device, translated_path, vita_fs_path).string();
 }
 
 std::string read_override_key(const fs::path &host_path) {
@@ -399,7 +424,7 @@ SceUID open_file(IOState &io, const char *path, const int flags, const fs::path 
         return IO_ERROR(SCE_ERROR_ERRNO_ENOENT);
     }
 
-    auto system_path = device::construct_emulated_path(device, translated_path, vita_fs_path, io.redirect_stdio);
+    auto system_path = resolve_emulated_path(io, device_for_icase, device, translated_path, vita_fs_path);
     if (fs::is_directory(system_path)) {
         LOG_ERROR("Cannot open directory: {}", system_path);
         return IO_ERROR(SCE_ERROR_ERRNO_ENOENT);
@@ -619,7 +644,7 @@ int stat_file(IOState &io, const char *file, SceIoStat *statp, const fs::path &v
         }
 
         const auto translated_path = translate_path(file, device, io.device_paths);
-        file_path = device::construct_emulated_path(device, translated_path, vita_fs_path, io.redirect_stdio);
+        file_path = resolve_emulated_path(io, device_for_icase, device, translated_path, vita_fs_path);
 
         if (!fs::exists(file_path)) {
             if (io.case_isens_find_enabled) {
@@ -727,6 +752,7 @@ int close_file(IOState &io, const SceUID fd, const char *export_name) {
 
 int remove_file(IOState &io, const char *file, const fs::path &vita_fs_path, const char *export_name) {
     auto device = device::get_device(file);
+    const auto orig_device = device;
     if (device == VitaIoDevice::_INVALID) {
         LOG_ERROR("Cannot find device for path: {}", file);
         return IO_ERROR(SCE_ERROR_ERRNO_ENOENT);
@@ -738,7 +764,7 @@ int remove_file(IOState &io, const char *file, const fs::path &vita_fs_path, con
         return IO_ERROR(SCE_ERROR_ERRNO_ENOENT);
     }
 
-    const auto emulated_path = device::construct_emulated_path(device, translated_path, vita_fs_path, io.redirect_stdio);
+    const auto emulated_path = resolve_emulated_path(io, orig_device, device, translated_path, vita_fs_path);
     if (!fs::exists(emulated_path) || fs::is_directory(emulated_path)) {
         LOG_ERROR("File does not exist at path: {} (target path: {})", emulated_path, file);
     }
@@ -758,31 +784,37 @@ int remove_file(IOState &io, const char *file, const fs::path &vita_fs_path, con
 }
 
 int rename(IOState &io, const char *old_name, const char *new_name, const fs::path &vita_fs_path, const char *export_name) {
-    auto device = device::get_device(old_name);
-    if (device == VitaIoDevice::_INVALID) {
+    auto old_device = device::get_device(old_name);
+    const auto orig_old_device = old_device;
+    if (old_device == VitaIoDevice::_INVALID) {
         LOG_ERROR("Cannot find device for path: {}", old_name);
         return IO_ERROR(SCE_ERROR_ERRNO_ENOENT);
     }
 
-    const auto translated_old_path = translate_path(old_name, device, io.device_paths);
+    auto new_device = device::get_device(new_name);
+    const auto orig_new_device = new_device == VitaIoDevice::_INVALID ? orig_old_device : new_device;
+    if (new_device == VitaIoDevice::_INVALID)
+        new_device = orig_old_device;
+
+    const auto translated_old_path = translate_path(old_name, old_device, io.device_paths);
     if (translated_old_path.empty()) {
         LOG_ERROR("Cannot translate path: {}", translated_old_path);
         return IO_ERROR(SCE_ERROR_ERRNO_ENOENT);
     }
 
-    const auto translated_new_path = translate_path(new_name, device, io.device_paths);
+    const auto translated_new_path = translate_path(new_name, new_device, io.device_paths);
     if (translated_new_path.empty()) {
         LOG_ERROR("Cannot translate path: {}", translated_new_path);
         return IO_ERROR(SCE_ERROR_ERRNO_ENOENT);
     }
 
-    const auto emulated_old_path = device::construct_emulated_path(device, translated_old_path, vita_fs_path, io.redirect_stdio);
+    const auto emulated_old_path = resolve_emulated_path(io, orig_old_device, old_device, translated_old_path, vita_fs_path);
     if (!fs::exists(emulated_old_path)) {
         LOG_ERROR("File does not exist at path: {} (target path: {})", emulated_old_path, old_name);
         return IO_ERROR(SCE_ERROR_ERRNO_ENOENT);
     }
 
-    const auto emulated_new_path = device::construct_emulated_path(device, translated_new_path, vita_fs_path, io.redirect_stdio);
+    const auto emulated_new_path = resolve_emulated_path(io, orig_new_device, new_device, translated_new_path, vita_fs_path);
 
     LOG_TRACE_IF(log_file_op, "{}: Renaming file {} to {} ({} to {})", export_name, old_name, new_name, emulated_old_path, emulated_new_path);
 
@@ -803,7 +835,7 @@ SceUID open_dir(IOState &io, const char *path, const fs::path &vita_fs_path, con
     auto device_for_icase = device;
     const auto translated_path = translate_path(path, device, io.device_paths);
 
-    auto dir_path = device::construct_emulated_path(device, translated_path, vita_fs_path, io.redirect_stdio) / "";
+    auto dir_path = resolve_emulated_path(io, device_for_icase, device, translated_path, vita_fs_path) / "";
     if (!fs::exists(dir_path)) {
         if (io.case_isens_find_enabled) {
             // Attempt a case-insensitive file search.
@@ -895,13 +927,14 @@ bool copy_path(const fs::path &src_path, const fs::path &vita_fs_path, const std
 
 int create_dir(IOState &io, const char *dir, int mode, const fs::path &vita_fs_path, const char *export_name, const bool recursive) {
     auto device = device::get_device(dir);
+    const auto orig_device = device;
     const auto translated_path = translate_path(dir, device, io.device_paths);
     if (translated_path.empty()) {
         LOG_ERROR("Failed to translate path: {}", dir);
         return IO_ERROR(SCE_ERROR_ERRNO_ENOENT);
     }
 
-    const auto emulated_path = device::construct_emulated_path(device, translated_path, vita_fs_path, io.redirect_stdio);
+    const auto emulated_path = resolve_emulated_path(io, orig_device, device, translated_path, vita_fs_path);
     if (recursive)
         return fs::create_directories(emulated_path);
     if (fs::exists(emulated_path))
@@ -937,6 +970,7 @@ int close_dir(IOState &io, const SceUID fd, const char *export_name) {
 
 int remove_dir(IOState &io, const char *dir, const fs::path &vita_fs_path, const char *export_name) {
     auto device = device::get_device(dir);
+    const auto orig_device = device;
     if (device == VitaIoDevice::_INVALID) {
         LOG_ERROR("Cannot find device for path: {}", dir);
         return IO_ERROR(SCE_ERROR_ERRNO_ENOENT);
@@ -950,7 +984,7 @@ int remove_dir(IOState &io, const char *dir, const fs::path &vita_fs_path, const
 
     LOG_TRACE_IF(log_file_op, "{}: Removing dir {} ({})", export_name, dir, device::construct_normalized_path(device, translated_path));
 
-    if (!fs::remove_all(device::construct_emulated_path(device, translated_path, vita_fs_path, io.redirect_stdio))) {
+    if (!fs::remove_all(resolve_emulated_path(io, orig_device, device, translated_path, vita_fs_path))) {
         LOG_ERROR("Cannot remove dir: {} ({})", dir, device::construct_normalized_path(device, translated_path));
         return IO_ERROR(SCE_ERROR_ERRNO_ENOENT);
     }

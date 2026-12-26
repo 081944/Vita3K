@@ -109,6 +109,7 @@ public:
 struct Settings {
     // [paths]
     fs::path vita_fs; // the Vita file system holding the installed game
+    fs::path save_dir; // where the game's save data lives (default: <game_dir>/save)
     fs::path recompiled; // where ssd_aot_<module>.dll are
     // [display]
     float scale = 1.0f; // internal resolution multiplier

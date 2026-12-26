@@ -276,6 +276,7 @@ Settings load_settings(const fs::path &dir, const std::string &id, const IniLayo
     const std::vector<TouchBinding> &default_touches, int player, const std::vector<std::string> &overrides) {
     Settings out;
     out.vita_fs = dir / "fs" / "";
+    out.save_dir = player == 1 ? (dir / "save") : (dir / "save" / fmt::format("player{}", player));
     out.recompiled = dir;
 
     const fs::path path = dir / (id + ".ini");
@@ -359,6 +360,8 @@ Settings load_settings(const fs::path &dir, const std::string &id, const IniLayo
     // the shared settings
     if (const auto v = values.get_path("paths.vita_fs"); !v.empty())
         out.vita_fs = v / "";
+    if (const auto v = values.get_path("paths.save_dir"); !v.empty())
+        out.save_dir = player == 1 ? v : (v / fmt::format("player{}", player));
     if (const auto v = values.get_path("paths.recompiled"); !v.empty())
         out.recompiled = v;
     const auto declared = [&](const char *key) { return values.values.contains(key); };
@@ -468,6 +471,8 @@ IniSection paths(const std::string &title_id, const std::string &id, const std::
     const std::string example = fmt::format("C:/Games/{}", id), module = "ssd_aot_<module>.dll";
 #elif defined(__APPLE__)
     const std::string example = fmt::format("/Users/you/Games/{}", id), module = "ssd_aot_<module>.dylib";
+#elif defined(__ANDROID__)
+    const std::string example = "/storage/emulated/0/Games/SoulSacrificeDelta", module = "ssd_aot_<module>.so";
 #else
     const std::string example = fmt::format("/home/deck/Games/{}", id), module = "ssd_aot_<module>.so";
 #endif
@@ -477,6 +482,11 @@ IniSection paths(const std::string &title_id, const std::string &id, const std::
                 fmt::format("The Vita file system with the installed game (ux0/app/{}) and firmware.\n"
                             "Default: the fs folder next to {}.",
                     title_id, exe),
+                true },
+            { "save_dir", Kind::Path, example + "/save", 0, 0, {},
+                fmt::format("Where the game's save files live.\n"
+                            "Default: the save folder next to {}.",
+                    exe),
                 true },
             { "recompiled", Kind::Path, example, 0, 0, {},
                 fmt::format("Where the recompiled modules ({}) are. Default: next to {}.", module, exe), true },

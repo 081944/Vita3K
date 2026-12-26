@@ -95,6 +95,8 @@ public class SetupActivity extends Activity {
     );
 
     private final Handler main = new Handler(Looper.getMainLooper());
+    private boolean waitingForStoragePermission = false;
+    private boolean startupStarted = false;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -102,6 +104,60 @@ public class SetupActivity extends Activity {
         if (buildToolsTest())
             return;
         publishShortcuts();
+        if (!StoragePaths.hasStorageAccess(this)) {
+            requestStoragePermission();
+            return;
+        }
+        continueStartup();
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        if (waitingForStoragePermission && StoragePaths.hasStorageAccess(this)) {
+            waitingForStoragePermission = false;
+            continueStartup();
+        }
+    }
+
+    private void requestStoragePermission() {
+        waitingForStoragePermission = true;
+        String folder = "/sdcard/Games/" + StoragePaths.storageFolderName(this);
+        new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+            .setTitle("Storage permission required")
+            .setMessage("Game files and saves are stored in " + folder + ".\n\nPlease allow \"All files access\" so the game can read and write this folder.")
+            .setCancelable(false)
+            .setPositiveButton("Open settings", (d, w) -> {
+                if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R) {
+                    startActivity(StoragePaths.manageStorageIntent(this));
+                } else {
+                    requestPermissions(new String[] {
+                        android.Manifest.permission.READ_EXTERNAL_STORAGE,
+                        android.Manifest.permission.WRITE_EXTERNAL_STORAGE
+                    }, 1001);
+                }
+            })
+            .setNegativeButton("Exit", (d, w) -> finish())
+            .show();
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        if (requestCode == 1001) {
+            if (StoragePaths.hasStorageAccess(this)) {
+                waitingForStoragePermission = false;
+                continueStartup();
+            } else {
+                finish();
+            }
+        }
+    }
+
+    private void continueStartup() {
+        if (startupStarted)
+            return;
+        startupStarted = true;
         // the launcher's "Add an add-on" shortcut (long press on the icon): the setup screen, which
         // installs an add-on into the game built here
         if (ACTION_ADD_ADDON.equals(getIntent() != null ? getIntent().getAction() : null)) {
@@ -183,8 +239,7 @@ public class SetupActivity extends Activity {
     }
 
     private static File driversDir(Context context) {
-        File base = context.getExternalFilesDir(null);
-        return new File(base != null ? base : context.getFilesDir(), "drivers");
+        return new File(StoragePaths.gameDir(context), "drivers");
     }
 
     private static void answered(Context context) {
@@ -366,8 +421,7 @@ public class SetupActivity extends Activity {
         view.setText("build tools test: " + mode);
         setContentView(view);
         String args = intent.getStringExtra("args");
-        File base = getExternalFilesDir(null);
-        File logFile = new File(base != null ? base : getFilesDir(), "buildtools-test.log");
+        File logFile = new File(StoragePaths.gameDir(this), "buildtools-test.log");
         if (mode.equals("frontend")) {
             // one of the front end's steps (FrontendStepActivity); its exit code arrives in onActivityResult
             testLog = logFile;

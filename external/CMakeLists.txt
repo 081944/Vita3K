@@ -359,13 +359,20 @@ if(NOT OPENSSL_FOUND OR FORCE_BUILD_OPENSSL_MAC)
 			if(VITA3K_STATIC_OPENSSL AND ANDROID)
 				# OpenSSL's own Android target finds the NDK's clang through ANDROID_NDK_ROOT and PATH
 				get_filename_component(ndk_clang_dir "${CMAKE_C_COMPILER}" DIRECTORY)
+				if(CMAKE_HOST_WIN32)
+					set(openssl_path "${ndk_clang_dir};$ENV{PATH}")
+					find_program(OPENSSL_MAKE NAMES make mingw32-make REQUIRED)
+				else()
+					set(openssl_path "${ndk_clang_dir}:$ENV{PATH}")
+					set(OPENSSL_MAKE make)
+				endif()
 				set(openssl_env ${CMAKE_COMMAND} -E env "ANDROID_NDK_ROOT=${ANDROID_NDK}"
-					"PATH=${ndk_clang_dir}:$ENV{PATH}")
+					"PATH=${openssl_path}")
 				execute_process(COMMAND ${openssl_env} perl Configure android-arm64 -D__ANDROID_API__=${ANDROID_PLATFORM_LEVEL}
 					no-shared no-tests no-docs -fPIC
 					WORKING_DIRECTORY "${CMAKE_BINARY_DIR}/external/openssl")
 				cmake_host_system_information(RESULT openssl_jobs QUERY NUMBER_OF_LOGICAL_CORES)
-				execute_process(COMMAND ${openssl_env} make -j${openssl_jobs} build_libs
+				execute_process(COMMAND ${openssl_env} ${OPENSSL_MAKE} -j${openssl_jobs} build_libs
 					WORKING_DIRECTORY "${CMAKE_BINARY_DIR}/external/openssl" OUTPUT_QUIET)
 			elseif(VITA3K_STATIC_OPENSSL)
 				# static libraries only, position-independent (the executables are PIE)

@@ -76,8 +76,7 @@ public class BuildService extends Service {
     }
 
     static File logFile(Context context) {
-        File base = context.getExternalFilesDir(null);
-        return new File(base != null ? base : context.getFilesDir(), "setup.log");
+        return new File(StoragePaths.gameDir(context), "setup.log");
     }
 
     static void append(Context context, String line) {

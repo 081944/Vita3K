@@ -95,8 +95,7 @@ public final class ImportDiagnostics {
     private ImportDiagnostics() {}
 
     static File base(Context context) {
-        File external = context.getExternalFilesDir(null);
-        return external != null ? external : context.getFilesDir();
+        return StoragePaths.gameDir(context);
     }
 
     static File reportDirectory(Context context) {
